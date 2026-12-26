@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Roulette Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #181c24;
+      --text: #eef2f7;
+      --muted: #9aa4b2;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --ok: #22c55e;
+      --border: #2a3140;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title { margin: 0; font-size: 18px; }
+    .badge {
+      font-size: 12px;
+      color: var(--muted);
+      background: rgba(255,255,255,0.05);
+      padding: 4px 8px;
+      border-radius: 999px;
+    }
+
+    .wheel-wrap {
+      position: relative;
+      width: 290px;
+      height: 290px;
+      margin: 8px auto;
+      display: grid;
+      place-items: center;
+    }
+
+    .pointer {
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 12px solid transparent;
+      border-right: 12px solid transparent;
+      border-top: 24px solid var(--danger);
+      z-index: 3;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.6));
+    }
+
+    canvas#wheel {
+      width: 290px;
+      height: 290px;
+      border-radius: 50%;
+      transition: transform 4.2s cubic-bezier(0.14, 0.84, 0.22, 1);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 11px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+    }
+
+    button.secondary { background: #2c3444; }
+    button.danger { background: var(--danger); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .winner {
+      text-align: center;
+      font-size: 15px;
+      min-height: 22px;
+      color: var(--ok);
+      font-weight: 600;
+    }
+
+    .players {
+      list-style: none;
+      margin: 8px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 6px;
+    }
+
+    .players li {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.04);
+    }
+
+    .endpoint-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    input {
+      flex: 1;
+      background: #10131a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+
+    pre#log {
+      margin: 8px 0 0;
+      padding: 10px;
+      border-radius: 10px;
+      background: #0b0d11;
+      color: #b7c3d4;
+      font-size: 12px;
+      max-height: 150px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="header">
+        <h1 class="title">Roulette</h1>
+        <span class="badge" id="userBadge">гость</span>
+      </div>
+
+      <div class="wheel-wrap">
+        <div class="pointer"></div>
+        <canvas id="wheel" width="580" height="580"></canvas>
+      </div>
+
+      <div class="winner" id="winnerBox">Ожидание раунда...</div>
+
+      <div class="controls" style="margin-top: 10px;">
+        <button id="btnJoin">Войти</button>
+        <button id="btnSpin">Крутить</button>
+        <button id="btnReset" class="danger">Сброс</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="header">
+        <strong>Участники</strong>
+        <button id="btnRefresh" class="secondary" style="padding: 6px 10px; font-size: 12px;">Обновить</button>
+      </div>
+      <ul class="players" id="playersList"></ul>
+    </div>
+
+    <div class="card">
+      <label for="endpointUrl" style="font-size: 12px; color: var(--muted);">URL эндпоинта Roll (если не авто-путь)</label>
+      <div class="endpoint-row">
+        <input id="endpointUrl" type="text" value="/api/Roll" />
+        <button id="btnSaveUrl" class="secondary" style="padding: 8px 12px;">OK</button>
+      </div>
+      <pre id="log">Готово</pre>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    tg?.ready();
+    tg?.expand();
+
+    const palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed', '#059669', '#db2777', '#4f46e5'];
+    const canvas = document.getElementById('wheel');
+    const ctx = canvas.getContext('2d');
+    const logEl = document.getElementById('log');
+    const playersList = document.getElementById('playersList');
+    const winnerBox = document.getElementById('winnerBox');
+    const userBadge = document.getElementById('userBadge');
+    const endpointInput = document.getElementById('endpointUrl');
+
+    const savedUrl = localStorage.getItem('roll_endpoint_url');
+    if (savedUrl) endpointInput.value = savedUrl;
+
+    const tgUser = tg?.initDataUnsafe?.user;
+    userBadge.textContent = tgUser
+      ? `${tgUser.first_name || 'User'} #${tgUser.id}`
+      : 'без initData';
+
+    let currentPlayers = [];
+    let currentAngle = 0;
+    let isSpinning = false;
+
+    function writeLog(msg) {
+      const text = typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2);
+      logEl.textContent = text;
+    }
+
+    function drawWheel(players) {
+      const r = canvas.width / 2;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!players.length) {
+        ctx.fillStyle = '#242b38';
+        ctx.beginPath();
+        ctx.arc(r, r, r - 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9aa4b2';
+        ctx.font = '600 28px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Нет игроков', r, r);
+        return;
+      }
+
+      const slice = (Math.PI * 2) / players.length;
+      players.forEach((p, i) => {
+        const start = i * slice - Math.PI / 2;
+        const end = start + slice;
+
+        ctx.beginPath();
+        ctx.moveTo(r, r);
+        ctx.arc(r, r, r - 6, start, end);
+        ctx.closePath();
+        ctx.fillStyle = palette[i % palette.length];
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(r, r);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = '#fff';
+        ctx.font = '600 24px system-ui, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        const label = String(p.name || p.id).slice(0, 14);
+        ctx.fillText(label, r - 28, 0);
+        ctx.restore();
+      });
+
+      ctx.beginPath();
+      ctx.arc(r, r, 34, 0, Math.PI * 2);
+      ctx.fillStyle = '#0f1115';
+      ctx.fill();
+    }
+
+    function renderPlayers(players, winnerId = null) {
+      currentPlayers = Array.isArray(players) ? players : [];
+      playersList.innerHTML = '';
+      if (!currentPlayers.length) {
+        const li = document.createElement('li');
+        li.textContent = 'Список пуст';
+        playersList.appendChild(li);
+      } else {
+        currentPlayers.forEach((p) => {
+          const li = document.createElement('li');
+          const isWin = winnerId !== null && Number(p.id) === Number(winnerId);
+          li.innerHTML = `<span>${isWin ? '🏆 ' : ''}${escapeHtml(p.name || p.id)}</span><span>#${p.id}</span>`;
+          playersList.appendChild(li);
+        });
+      }
+      drawWheel(currentPlayers);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
+    }
+
+    function setWheelAngle(angle, animate = true) {
+      currentAngle = Number(angle) || 0;
+      canvas.style.transition = animate
+        ? 'transform 4.2s cubic-bezier(0.14, 0.84, 0.22, 1)'
+        : 'none';
+      canvas.style.transform = `rotate(${currentAngle}deg)`;
+    }
+
+    async function callRoll(action) {
+      const url = endpointInput.value.trim() || '/api/Roll';
+      const headers = { 'Content-Type': 'application/json' };
+      if (tg?.initData) {
+        headers['X-Telegram-Init-Data'] = tg.initData;
+      }
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ action, initData: tg?.initData || '' }),
+      });
+
+      const raw = await res.text();
+      let data;
+      try { data = JSON.parse(raw); } catch { data = { raw }; }
+      if (!res.ok) {
+        throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    async function syncState() {
+      try {
+        const state = await callRoll('state');
+        renderPlayers(state.players, state.winnerId);
+        if (state.angle) setWheelAngle(state.angle, false);
+        if (state.winnerId) {
+          const w = (state.players || []).find((p) => Number(p.id) === Number(state.winnerId));
+          winnerBox.textContent = `Победитель: ${w ? w.name : '#' + state.winnerId}`;
+        } else {
+          winnerBox.textContent = 'Ожидание раунда...';
+        }
+        writeLog(state);
+      } catch (err) {
+        writeLog(`state error: ${err.message}`);
+      }
+    }
+
+    document.getElementById('btnSaveUrl').onclick = () => {
+      localStorage.setItem('roll_endpoint_url', endpointInput.value.trim() || '/api/Roll');
+      syncState();
+    };
+
+    document.getElementById('btnRefresh').onclick = syncState;
+
+    document.getElementById('btnJoin').onclick = async () => {
+      try {
+        const data = await callRoll('join');
+        renderPlayers(data.players);
+        writeLog(data);
+        tg?.HapticFeedback?.notificationOccurred('success');
+      } catch (err) {
+        writeLog(`join error: ${err.message}`);
+        tg?.HapticFeedback?.notificationOccurred('error');
+      }
+    };
+
+    document.getElementById('btnSpin').onclick = async () => {
+      if (isSpinning) return;
+      isSpinning = true;
+      try {
+        const data = await callRoll('spin');
+        renderPlayers(data.players, data.winner?.id ?? null);
+        if (typeof data.angle === 'number') {
+          setWheelAngle(data.angle, true);
+        }
+        winnerBox.textContent = `Победитель: ${data.winner?.name || '#' + data.winner?.id}`;
+        writeLog(data);
+        tg?.HapticFeedback?.impactOccurred('heavy');
+      } catch (err) {
+        writeLog(`spin error: ${err.message}`);
+        tg?.HapticFeedback?.notificationOccurred('error');
+      } finally {
+        setTimeout(() => { isSpinning = false; }, 4300);
+      }
+    };
+
+    document.getElementById('btnReset').onclick = async () => {
+      try {
+        const data = await callRoll('reset');
+        setWheelAngle(0, false);
+        renderPlayers(data.players, null);
+        winnerBox.textContent = 'Раунд сброшен';
+        writeLog(data);
+      } catch (err) {
+        writeLog(`reset error: ${err.message}`);
+      }
+    };
+
+    drawWheel([]);
+    syncState();
+  </script>
+</body>
+</html>
