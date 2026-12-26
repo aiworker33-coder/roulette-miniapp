@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Roulette Mini App</title>
+  <title>Roulette</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -108,12 +108,18 @@
     button.danger { background: var(--danger); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
 
-    .winner {
+    .status {
       text-align: center;
       font-size: 15px;
       min-height: 22px;
       color: var(--ok);
       font-weight: 600;
+    }
+
+    .status.error {
+      color: var(--danger);
+      font-size: 13px;
+      font-weight: 500;
     }
 
     .players {
@@ -132,35 +138,6 @@
       border-radius: 8px;
       background: rgba(255,255,255,0.04);
     }
-
-    .endpoint-row {
-      display: flex;
-      gap: 8px;
-      margin-top: 6px;
-    }
-
-    input {
-      flex: 1;
-      background: #10131a;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 13px;
-    }
-
-    pre#log {
-      margin: 8px 0 0;
-      padding: 10px;
-      border-radius: 10px;
-      background: #0b0d11;
-      color: #b7c3d4;
-      font-size: 12px;
-      max-height: 150px;
-      overflow: auto;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
   </style>
 </head>
 <body>
@@ -168,7 +145,7 @@
     <div class="card">
       <div class="header">
         <h1 class="title">Roulette</h1>
-        <span class="badge" id="userBadge">гость</span>
+        <span class="badge" id="userBadge">Гость</span>
       </div>
 
       <div class="wheel-wrap">
@@ -176,7 +153,7 @@
         <canvas id="wheel" width="580" height="580"></canvas>
       </div>
 
-      <div class="winner" id="winnerBox">Ожидание раунда...</div>
+      <div class="status" id="statusBox">Ожидание раунда...</div>
 
       <div class="controls" style="margin-top: 10px;">
         <button id="btnJoin">Войти</button>
@@ -192,15 +169,6 @@
       </div>
       <ul class="players" id="playersList"></ul>
     </div>
-
-    <div class="card">
-      <label for="endpointUrl" style="font-size: 12px; color: var(--muted);">URL эндпоинта Roll (если не авто-путь)</label>
-      <div class="endpoint-row">
-        <input id="endpointUrl" type="text" value="/api/Roll" />
-        <button id="btnSaveUrl" class="secondary" style="padding: 8px 12px;">OK</button>
-      </div>
-      <pre id="log">Готово</pre>
-    </div>
   </div>
 
   <script>
@@ -208,30 +176,34 @@
     tg?.ready();
     tg?.expand();
 
+    // Используется только если Serverless SDK недоступен
+    const FALLBACK_ENDPOINT_URL = '/api/Roll';
+
     const palette = ['#2563eb', '#0d9488', '#d97706', '#dc2626', '#7c3aed', '#059669', '#db2777', '#4f46e5'];
     const canvas = document.getElementById('wheel');
     const ctx = canvas.getContext('2d');
-    const logEl = document.getElementById('log');
     const playersList = document.getElementById('playersList');
-    const winnerBox = document.getElementById('winnerBox');
+    const statusBox = document.getElementById('statusBox');
     const userBadge = document.getElementById('userBadge');
-    const endpointInput = document.getElementById('endpointUrl');
-
-    const savedUrl = localStorage.getItem('roll_endpoint_url');
-    if (savedUrl) endpointInput.value = savedUrl;
 
     const tgUser = tg?.initDataUnsafe?.user;
-    userBadge.textContent = tgUser
-      ? `${tgUser.first_name || 'User'} #${tgUser.id}`
-      : 'без initData';
+    userBadge.textContent = tgUser ? (tgUser.first_name || 'Игрок') : 'Гость';
 
     let currentPlayers = [];
     let currentAngle = 0;
     let isSpinning = false;
 
-    function writeLog(msg) {
-      const text = typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2);
-      logEl.textContent = text;
+    function setStatus(text, isError = false) {
+      statusBox.textContent = text;
+      statusBox.className = isError ? 'status error' : 'status';
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;');
     }
 
     function drawWheel(players) {
@@ -270,7 +242,7 @@
         ctx.font = '600 24px system-ui, sans-serif';
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        const label = String(p.name || p.id).slice(0, 14);
+        const label = String(p.name || 'Игрок').slice(0, 14);
         ctx.fillText(label, r - 28, 0);
         ctx.restore();
       });
@@ -292,19 +264,11 @@
         currentPlayers.forEach((p) => {
           const li = document.createElement('li');
           const isWin = winnerId !== null && Number(p.id) === Number(winnerId);
-          li.innerHTML = `<span>${isWin ? '🏆 ' : ''}${escapeHtml(p.name || p.id)}</span><span>#${p.id}</span>`;
+          li.innerHTML = `<span>${isWin ? '🏆 ' : ''}${escapeHtml(p.name || 'Игрок')}</span>`;
           playersList.appendChild(li);
         });
       }
       drawWheel(currentPlayers);
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;');
     }
 
     function setWheelAngle(angle, animate = true) {
@@ -315,25 +279,37 @@
       canvas.style.transform = `rotate(${currentAngle}deg)`;
     }
 
+    function callServerless(name, payload) {
+      const srv = window.Telegram?.WebApp?.Serverless;
+      if (!srv?.call) return null;
+      return new Promise((resolve, reject) => {
+        srv.call(name, payload, (err, res) => {
+          if (err) reject(new Error(err.message || 'Serverless error'));
+          else resolve(res);
+        });
+      });
+    }
+
     async function callRoll(action) {
-      const url = endpointInput.value.trim() || '/api/Roll';
-      const headers = { 'Content-Type': 'application/json' };
-      if (tg?.initData) {
-        headers['X-Telegram-Init-Data'] = tg.initData;
+      const initData = tg?.initData || '';
+      const serverlessCall = callServerless('Roll', { action, initData });
+      if (serverlessCall) {
+        return await serverlessCall;
       }
 
-      const res = await fetch(url, {
+      const headers = { 'Content-Type': 'application/json' };
+      if (initData) headers['X-Telegram-Init-Data'] = initData;
+
+      const res = await fetch(FALLBACK_ENDPOINT_URL, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ action, initData: tg?.initData || '' }),
+        body: JSON.stringify({ action, initData }),
       });
 
       const raw = await res.text();
       let data;
       try { data = JSON.parse(raw); } catch { data = { raw }; }
-      if (!res.ok) {
-        throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
-      }
+      if (!res.ok) throw new Error(data?.error || data?.message || `Ошибка ${res.status}`);
       return data;
     }
 
@@ -344,20 +320,14 @@
         if (state.angle) setWheelAngle(state.angle, false);
         if (state.winnerId) {
           const w = (state.players || []).find((p) => Number(p.id) === Number(state.winnerId));
-          winnerBox.textContent = `Победитель: ${w ? w.name : '#' + state.winnerId}`;
+          setStatus(`Победитель: ${w ? w.name : 'неизвестно'}`);
         } else {
-          winnerBox.textContent = 'Ожидание раунда...';
+          setStatus('Ожидание раунда...');
         }
-        writeLog(state);
       } catch (err) {
-        writeLog(`state error: ${err.message}`);
+        setStatus(err.message, true);
       }
     }
-
-    document.getElementById('btnSaveUrl').onclick = () => {
-      localStorage.setItem('roll_endpoint_url', endpointInput.value.trim() || '/api/Roll');
-      syncState();
-    };
 
     document.getElementById('btnRefresh').onclick = syncState;
 
@@ -365,10 +335,10 @@
       try {
         const data = await callRoll('join');
         renderPlayers(data.players);
-        writeLog(data);
+        setStatus('Вы в игре');
         tg?.HapticFeedback?.notificationOccurred('success');
       } catch (err) {
-        writeLog(`join error: ${err.message}`);
+        setStatus(err.message, true);
         tg?.HapticFeedback?.notificationOccurred('error');
       }
     };
@@ -379,14 +349,11 @@
       try {
         const data = await callRoll('spin');
         renderPlayers(data.players, data.winner?.id ?? null);
-        if (typeof data.angle === 'number') {
-          setWheelAngle(data.angle, true);
-        }
-        winnerBox.textContent = `Победитель: ${data.winner?.name || '#' + data.winner?.id}`;
-        writeLog(data);
+        if (typeof data.angle === 'number') setWheelAngle(data.angle, true);
+        setStatus(`Победитель: ${data.winner?.name || 'неизвестно'}`);
         tg?.HapticFeedback?.impactOccurred('heavy');
       } catch (err) {
-        writeLog(`spin error: ${err.message}`);
+        setStatus(err.message, true);
         tg?.HapticFeedback?.notificationOccurred('error');
       } finally {
         setTimeout(() => { isSpinning = false; }, 4300);
@@ -398,10 +365,9 @@
         const data = await callRoll('reset');
         setWheelAngle(0, false);
         renderPlayers(data.players, null);
-        winnerBox.textContent = 'Раунд сброшен';
-        writeLog(data);
+        setStatus('Раунд сброшен');
       } catch (err) {
-        writeLog(`reset error: ${err.message}`);
+        setStatus(err.message, true);
       }
     };
 
